@@ -1,111 +1,72 @@
-const fetch = require('node-fetch');
+const Telegraf = require('telegraf');
+const Extra = require('telegraf/extra');
+const Markup = require('telegraf/markup');
 
 
-const BOT_TOKEN = '8306391819:AAF__Yos4upjhQvp2qNcLPydKXHmqTp-Of0'; // Заменить на свой токен!
-const BASE_URL = `https://api.telegram.org/bot${BOT_TOKEN}`;
+const BOT_TOKEN = '8306391819:AAF__Yos4upjhQvp2qNcLPydKXHmqTp-Of0';
+
+
+const bot = new Telegraf(BOT_TOKEN);
+
 
 const BALL_ANSWERS = [
-    // Положительные (
-    'Безусловно!',
-    'Да, это так!',
-    'Совершенно верно!',
-    'Вероятность 100%',
-    'Звезды говорят "да"',
-    'Не сомневайся!',
-    'Конечно же да!',
-    'Абсолютно точно!',
+  
+    'Безусловно! ✅',
+    'Да, это так! 👍',
+    'Совершенно верно! ✅',
+    'Вероятность 100% 📈',
+    'Звезды говорят "да" ⭐',
+    'Не сомневайся! 💪',
+    'Конечно же да! ✅',
+    'Абсолютно точно! ✔️',
+  
+    'Возможно 🤔',
+    'Сложно сказать точно 😐',
+    'Не могу сейчас ответить ⏳',
+    'Спроси позже ⌛',
+    'Духи не отвечают 👻',
+    'Пока не ясно 🌫️',
+    'Шар туманится 🔮',
+    'Может быть 🤷',
     
-    // Нейтральные 
-    'Возможно',
-    'Сложно сказать точно',
-    'Не могу сейчас ответить',
-    'Спроси позже',
-    'Духи не отвечают',
-    'Пока не ясно',
-    'Шар туманится',
-    'Может быть',
     
-    // Отрицательные 
-    'Нет шансов',
-    'Не стоит рассчитывать',
-    'Очень сомнительно',
-    'Лучше не надо'
+    'Нет шансов ❌',
+    'Не стоит рассчитывать 👎',
+    'Очень сомнительно 🤨',
+    'Лучше не надо 🚫'
 ];
 
-// === ПЕРЕМЕННЫЕ ДЛЯ ХРАНЕНИЯ ДАННЫХ ===
 
 let userHistory = {};
 
-// Функция отправки сообщения
-async function sendMessage(chatId, text, keyboard = null) {
-    const data = {
-        chat_id: chatId,
-        text: text,
-        parse_mode: 'HTML'
-    };
-    
-    // клавиатура
-    if (keyboard) {
-        data.reply_markup = JSON.stringify({
-            keyboard: keyboard,
-            resize_keyboard: true
-        });
-    }
-    
-    try {
-        const response = await fetch(`${BASE_URL}/sendMessage`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(data)
-        });
-        
-        return await response.json();
-    } catch (error) {
-        console.log('❌ Ошибка отправки:', error.message);
-        return null;
-    }
-}
-
-// Функция получения обновлений
-async function getUpdates(offset) {
-    try {
-        const response = await fetch(`${BASE_URL}/getUpdates?offset=${offset}&timeout=30`);
-        const data = await response.json();
-        
-        if (data.ok && data.result) {
-            return data.result;
-        }
-        return [];
-    } catch (error) {
-        console.log('❌ Ошибка получения обновлений:', error.message);
-        return [];
-    }
-}
 
 function getRandomAnswer() {
     const index = Math.floor(Math.random() * BALL_ANSWERS.length);
     return BALL_ANSWERS[index];
 }
 
+
 function saveQuestion(userId, question) {
+
     if (!userHistory[userId]) {
         userHistory[userId] = [];
     }
     
+    
     userHistory[userId].unshift(question);
     
+ 
     if (userHistory[userId].length > 5) {
         userHistory[userId] = userHistory[userId].slice(0, 5);
     }
     
-    console.log(`📝 Сохранен вопрос для пользователя ${userId}: ${question}`);
+    console.log(`[ИСТОРИЯ] Пользователь ${userId}: сохранен вопрос`);
 }
 
-function getHistoryText(userId) {
+
+function getHistory(userId) {
     if (!userHistory[userId] || userHistory[userId].length === 0) {
-        return '📭 У тебя еще нет истории вопросов.\nЗадай первый вопрос!';
+        return '📭 У тебя еще нет истории вопросов.\nЗадай первый вопрос магическому шару!';
     }
     
     let text = '📜 <b>Твои последние вопросы:</b>\n\n';
@@ -116,38 +77,40 @@ function getHistoryText(userId) {
     return text;
 }
 
-//ОСНОВНАЯ ЛОГИКА БОТА 
-const MAIN_KEYBOARD = [
-    [' Спросить шар'],
-    [' История вопросов', 'ℹ Справка']
-];
+
+const mainKeyboard = Markup.keyboard([
+    ['🔮 Спросить шар'],
+    ['📜 История вопросов', 'ℹ️ Справка']
+]).resize().extra();
 
 
-const AFTER_ANSWER_KEYBOARD = [
-    [' Спросить ещё'],
-    [' История вопросов', 'ℹ Справка']
-];
+const afterAnswerKeyboard = Markup.keyboard([
+    ['✨ Спросить ещё'],
+    ['📜 История вопросов', 'ℹ️ Справка']
+]).resize().extra();
 
 
-async function handleStart(chatId, userName) {
+bot.command('start', (ctx) => {
+    const userName = ctx.from.first_name || 'друг';
+    
     const welcomeText = 
-        ` <b>Привет, ${userName}!</b> \n\n` +
+        `✨ <b>Привет, ${userName}!</b> ✨\n\n` +
         `Я — <b>Магический шар</b> 🎱\n` +
         `Задавай мне любые вопросы, а я дам мудрый ответ!\n\n` +
-        `Напиши свой вопрос или нажми кнопку:`;
+        `Можно написать вопрос или нажать кнопку ниже:`;
     
-    await sendMessage(chatId, welcomeText, MAIN_KEYBOARD);
-}
+    ctx.reply(welcomeText, mainKeyboard);
+});
 
 
-async function handleHelp(chatId) {
-    const helpText =
+bot.command('help', (ctx) => {
+    const helpText = 
         `📖 <b>Справка по Магическому шару</b>\n\n` +
         `🎯 <b>Как пользоваться:</b>\n` +
         `• Напиши любой вопрос\n` +
         `• Или нажми кнопку "🔮 Спросить шар"\n` +
         `• Получишь случайный ответ\n\n` +
-        `📝 <b>История:</b>\n` +
+        `📝 <b>История вопросов:</b>\n` +
         `• Бот сохраняет твои последние 5 вопросов\n` +
         `• Посмотреть можно в любой момент\n\n` +
         `💡 <b>Примеры вопросов:</b>\n` +
@@ -156,111 +119,89 @@ async function handleHelp(chatId) {
         `• "Что ждет меня завтра?"\n` +
         `• "Стоит ли идти гулять?"`;
     
-    await sendMessage(chatId, helpText, MAIN_KEYBOARD);
-}
+    ctx.reply(helpText, mainKeyboard);
+});
 
 
-async function handleAskBall(chatId, userId, userName) {
+bot.hears('🔮 Спросить шар', (ctx) => {
+    const userName = ctx.from.first_name || 'друг';
     const answer = getRandomAnswer();
-    const responseText =
+    
+    const responseText = 
         `🎱 <b>${userName}, Магический шар говорит:</b>\n\n` +
-        `"<i>${answer}</i>"\n\n` +
+        `<i>"${answer}"</i>\n\n` +
         `Хочешь узнать что-то еще?`;
     
-    await sendMessage(chatId, responseText, AFTER_ANSWER_KEYBOARD);
-}
-
-// "История вопросов"
-async function handleHistory(chatId, userId) {
-    const historyText = getHistoryText(userId);
-    await sendMessage(chatId, historyText, MAIN_KEYBOARD);
-}
+    ctx.reply(responseText, afterAnswerKeyboard);
+});
 
 
-async function handleQuestion(chatId, userId, userName, question) {
-    // Сохраняем вопрос
-    saveQuestion(userId, question);
+bot.hears(' Спросить ещё', (ctx) => {
+    ctx.reply('Напиши свой новый вопрос или нажми кнопку:', mainKeyboard);
+});
+
+
+bot.hears(' История вопросов', (ctx) => {
+    const userId = ctx.from.id;
+    const historyText = getHistory(userId);
+    
+    ctx.reply(historyText, mainKeyboard);
+});
+
+
+bot.hears('ℹ Справка', (ctx) => {
+    const helpText = 
+        `ℹ <b>Помощь</b>\n\n` +
+        `Просто напиши любой вопрос!\n` +
+        `Или нажми "🔮 Спросить шар" для быстрого ответа.\n\n` +
+        `История сохраняет 5 последних вопросов.`;
+    
+    ctx.reply(helpText, mainKeyboard);
+});
+
+
+
+bot.on('text', (ctx) => {
+    const message = ctx.message.text;
+    const userId = ctx.from.id;
+    const userName = ctx.from.first_name || 'друг';
+    
+
+    if (message.startsWith('/') || 
+        message === '🔮 Спросить шар' ||
+        message === ' Спросить ещё' ||
+        message === ' История вопросов' ||
+        message === 'ℹ Справка') {
+        return;
+    }
+    
+   
+    saveQuestion(userId, message);
+    
+
     const answer = getRandomAnswer();
     
-    // Формируем ответ
-    const responseText =
+
+    const responseText = 
         `🎱 <b>${userName}, твой вопрос:</b>\n` +
-        `"<i>${question}</i>"\n\n` +
+        `<i>"${message}"</i>\n\n` +
         `<b>Ответ Магического шара:</b>\n` +
-        `"<i>${answer}</i>"\n\n` +
+        `<i>"${answer}"</i>\n\n` +
         `Есть еще вопросы?`;
     
-    await sendMessage(chatId, responseText, AFTER_ANSWER_KEYBOARD);
-}
-
-// ГЛАВНАЯ ФУНКЦИЯ 
-async function runBot() {
-    console.log('🔮 Запуск Магического шара...');
-    console.log(' Ожидание подключения...');
-    
-    let lastUpdateId = 0;
-    
-    while (true) {
-        try {
-            
-            const updates = await getUpdates(lastUpdateId + 1);
-            
-            for (const update of updates) {
-          
-                lastUpdateId = update.update_id;
-                
-                // Проверяем, есть ли сообщение
-                if (update.message) {
-                    const message = update.message;
-                    const chatId = message.chat.id;
-                    const userId = message.from.id;
-                    const userName = message.from.first_name || 'друг';
-                    const text = message.text || '';
-                    
-                    console.log(`📩 Новое сообщение от ${userName}: ${text}`);
-                    
-                    // Обработка команд
-                    if (text === '/start') {
-                        await handleStart(chatId, userName);
-                    }
-                    else if (text === '/help') {
-                        await handleHelp(chatId);
-                    }
-                    // Обработка кнопок
-                    else if (text === '🔮 Спросить шар') {
-                        await handleAskBall(chatId, userId, userName);
-                    }
-                    else if (text === ' Спросить ещё') {
-                        await sendMessage(chatId, 'Напиши свой вопрос:', MAIN_KEYBOARD);
-                    }
-                    else if (text === ' История вопросов') {
-                        await handleHistory(chatId, userId);
-                    }
-                    else if (text === 'ℹ Справка') {
-                        await handleHelp(chatId);
-                    }
-                    // Обработка обычных вопросов 
-                    else if (text && !text.startsWith('/')) {
-                        await handleQuestion(chatId, userId, userName, text);
-                    }
-                }
-            }
-            
-            // Пауза между проверками
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            
-        } catch (error) {
-            console.log(' Ошибка в основном цикле:', error.message);
-            console.log(' Повторная попытка через 5 секунд...');
-            await new Promise(resolve => setTimeout(resolve, 5000));
-        }
-    }
-}
-
-//ЗАПУСК ПРОГРАММЫ
-
-
-runBot().catch(error => {
-    console.log('💥 Критическая ошибка:', error);
-    process.exit(1);
+    ctx.reply(responseText, afterAnswerKeyboard);
 });
+
+
+bot.catch((err) => {
+    console.log('❌ Ошибка в боте:', err);
+});
+
+
+console.log('🔮 Магический шар запускается...');
+console.log(' Ожидание сообщений...');
+
+bot.startPolling();
+
+console.log('✅ Бот успешно запущен!');
+console.log('📱 Найди своего бота в Telegram и напиши /start');
